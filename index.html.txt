@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZukkoArena — Jonli Viktorina Platformasi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090D16',
+            carddark: '#111827',
+            neonpurple: '#8B5CF6',
+            neoncyan: '#06B6D4',
+            neonemerald: '#10B981',
+            neonrose: '#F43F5E',
+            neongold: '#F59E0B'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090D16;
+      color: #F8FAFC;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow { animation: floatSlow 3.5s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-obsidian text-slate-100 selection:bg-neonpurple selection:text-white">
+
+  <!-- Yuqori panel -->
+  <header class="sticky top-0 z-40 glass border-b border-white/10">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="goHome()">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-neonpurple via-neoncyan to-neonemerald flex items-center justify-center font-black text-slate-950 text-lg shadow-lg">
+          ZA
+        </div>
+        <div>
+          <div class="font-extrabold tracking-tight text-lg leading-none">ZukkoArena</div>
+          <div class="text-xs text-slate-400 mt-0.5" id="syncStatusBadge">Rejim: Mahalliy / Demo</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="soundToggleBtn" onclick="toggleSound()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-white/10 transition">
+          🔊 Ovoz: Yoniq
+        </button>
+        <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-white/10 transition">
+          ⚙️ API / Firebase
+        </button>
+        <button onclick="goHome()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold border border-white/10 transition">
+          Bosh menyu
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="max-w-6xl mx-auto px-4 py-8"></main>
+
+  <!-- Sozlamalar modali (Firebase va Gemini API) -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass max-w-lg w-full rounded-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Firebase & AI Sozlamalari</h3>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Barcha telefonlar bir xonada real vaqtda bog‘lanishi uchun Firebase Realtime Database ma’lumotlarini kiriting. Fayllardan (.docx/.pptx) avtomatik savol tuzish uchun Gemini API kalitini kiriting (bo‘sh bo‘lsa, matndan avtomatik aqlli generator ishlaydi).
+      </p>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1">Gemini API Key (ixtiyoriy)</label>
+          <input id="cfgGeminiKey" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Firebase Database URL (masalan: https://xxxx-default-rtdb.firebaseio.com)</label>
+          <input id="cfgFirebaseUrl" type="text" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Firebase API Key (ixtiyoriy)</label>
+          <input id="cfgFirebaseKey" type="text" placeholder="AIza..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-semibold">Bekor qilish</button>
+        <button onclick="saveConfig()" class="px-4 py-2 rounded-xl bg-neonpurple hover:bg-purple-500 text-xs font-bold text-white">Saqlash</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================================
+   1. KONFIGURATSIYA VA OVOZ SINTEZATORI (Web Audio API)
+   ============================================================================ */
+const DEFAULT_CONFIG = {
+  geminiKey: '',
+  firebaseUrl: '',
+  firebaseKey: ''
+};
+
+let appConfig = JSON.parse(localStorage.getItem('zukko_config') || 'null') || { ...DEFAULT_CONFIG };
+let soundEnabled = true;
+
+function playTone(freq, duration = 0.14, type = 'sine', delay = 0) {
+  if (!soundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + delay);
+    osc.stop(ctx.currentTime + delay + duration);
+  } catch (e) {}
+}
+
+const sfx = {
+  click: () => playTone(520, 0.08, 'triangle'),
+  join: () => { playTone(587.33, 0.12, 'sine', 0); playTone(880, 0.18, 'sine', 0.1); },
+  tick: () => playTone(760, 0.05, 'square'),
+  correct: () => { playTone(523.25, 0.12, 'triangle', 0); playTone(659.25, 0.12, 'triangle', 0.1); playTone(783.99, 0.22, 'triangle', 0.2); },
+  wrong: () => { playTone(240, 0.18, 'sawtooth', 0); playTone(180, 0.25, 'sawtooth', 0.15); },
+  win: () => {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => playTone(f, 0.2, 'triangle', idx * 0.12));
+  }
+};
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById('soundToggleBtn').textContent = soundEnabled ? '🔊 Ovoz: Yoniq' : '🔇 Ovoz: O‘chiq';
+  sfx.click();
+}
+
+function openSettingsModal() {
+  document.getElementById('cfgGeminiKey').value = appConfig.geminiKey || '';
+  document.getElementById('cfgFirebaseUrl').value = appConfig.firebaseUrl || '';
+  document.getElementById('cfgFirebaseKey').value = appConfig.firebaseKey || '';
+  const m = document.getElementById('settingsModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function closeSettingsModal() {
+  const m = document.getElementById('settingsModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function saveConfig() {
+  appConfig = {
+    geminiKey: document.getElementById('cfgGeminiKey').value.trim(),
+    firebaseUrl: document.getElementById('cfgFirebaseUrl').value.trim().replace(/\/+$/, ''),
+    firebaseKey: document.getElementById('cfgFirebaseKey').value.trim()
+  };
+  localStorage.setItem('zukko_config', JSON.stringify(appConfig));
+  updateSyncBadge();
+  closeSettingsModal();
+  sfx.correct();
+}
+
+function updateSyncBadge() {
+  const el = document.getElementById('syncStatusBadge');
+  if (appConfig.firebaseUrl) {
+    el.textContent = 'Rejim: Firebase Online (Ko‘p qurilmali)';
+    el.className = 'text-xs text-neonemerald font-semibold mt-0.5';
+  } else {
+    el.textContent = 'Rejim: Mahalliy / Demo (Sozlamalarda Firebase ulang)';
+    el.className = 'text-xs text-slate-400 mt-0.5';
+  }
+}
+
+/* ============================================================================
+   2. BULUTLI (FIREBASE REST + POLLING) VA MAHALLIY XOTIRA QATLAMI
+   ============================================================================ */
+const RoomStore = {
+  async saveRoom(pin, roomData) {
+    localStorage.setItem('zukko_room_' + pin, JSON.stringify(roomData));
+    if (appConfig.firebaseUrl) {
+      const auth = appConfig.firebaseKey ? `?auth=${encodeURIComponent(appConfig.firebaseKey)}` : '';
+      await fetch(`${appConfig.firebaseUrl}/rooms/${pin}.json${auth}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(roomData)
+      });
+    }
+  },
+
+  async getRoom(pin) {
+    if (appConfig.firebaseUrl) {
+      try {
+        const auth = appConfig.firebaseKey ? `?auth=${encodeURIComponent(appConfig.firebaseKey)}` : '';
+        const res = await fetch(`${appConfig.firebaseUrl}/rooms/${pin}.json${auth}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data) return data;
+        }
+      } catch (e) {}
+    }
+    const raw = localStorage.getItem('zukko_room_' + pin);
+    return raw ? JSON.parse(raw) : null;
+  },
+
+  async joinPlayer(pin, player) {
+    const room = await this.getRoom(pin);
+    if (!room) return { ok: false, error: 'Bunday PIN-kodli xona topilmadi.' };
+    room.players = room.players || {};
+    room.players[player.id] = player;
+    await this.saveRoom(pin, room);
+    return { ok: true, room };
+  },
+
+  async submitAnswer(pin, playerId, qIndex, answerVal, timeLeft, totalTime) {
+    const room = await this.getRoom(pin);
+    if (!room || !room.players || !room.players[playerId]) return null;
+    const q = room.questions[qIndex];
+    if (!q) return room;
+
+    const p = room.players[playerId];
+    p.answers = p.answers || {};
+    if (p.answers[qIndex]) return room; // bir marta javob berish
+
+    const isCorrect = checkAnswerCorrect(q, answerVal);
+    const speedRatio = Math.max(0.25, timeLeft / Math.max(1, totalTime));
+    const earned = isCorrect ? Math.round(500 + 500 * speedRatio) : 0;
+
+    p.answers[qIndex] = {
+      value: answerVal,
+      isCorrect,
+      earned,
+      ready: true
+    };
+    p.score = (p.score || 0) + earned;
+    p.correctCount = (p.correctCount || 0) + (isCorrect ? 1 : 0);
+    p.answeredCount = (p.answeredCount || 0) + 1;
+
+    await this.saveRoom(pin, room);
+    return room;
+  }
+};
+
+function checkAnswerCorrect(q, userAnswer) {
+  if (userAnswer === undefined || userAnswer === null) return false;
+  if (q.type === 'open') {
+    const cleanUser = String(userAnswer).trim().toLowerCase();
+    const accepted = Array.isArray(q.acceptedAnswers)
+      ? q.acceptedAnswers.map(a => String(a).trim().toLowerCase())
+      : [String(q.answer).trim().toLowerCase()];
+    return accepted.includes(cleanUser);
+  }
+  return String(userAnswer) === String(q.answer);
+}
+
+/* ============================================================================
+   3. FAYL O‘QISH (.DOCX / .PPTX) VA AVTOMATIK TEST TUZUVCHI
+   ============================================================================ */
+let uploadedFileText = '';
+let uploadedFileName = '';
+
+async function handleFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  uploadedFileName = file.name;
+  const statusEl = document.getElementById('fileExtractStatus');
+  statusEl.textContent = `⏳ "${file.name}" o‘qilmoqda...`;
+
+  try {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (ext === 'docx') {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      uploadedFileText = result.value.trim();
+    } else if (ext === 'pptx') {
+      const arrayBuffer = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const slideFiles = Object.keys(zip.files)
+        .filter(name => name.startsWith('ppt/slides/slide') && name.endsWith('.xml'))
+        .sort((a, b) => {
+          const na = parseInt(a.replace(/\D/g, ''), 10);
+          const nb = parseInt(b.replace(/\D/g, ''), 10);
+          return na - nb;
+        });
+      let textChunks = [];
+      for (const sFile of slideFiles) {
+        const xmlStr = await zip.files[sFile].async('string');
+        const matches = [...xmlStr.matchAll(/<a:t[^>]*>(.*?)<\/a:t>/g)].map(m => m[1]);
+        if (matches.length) textChunks.push(matches.join(' '));
+      }
+      uploadedFileText = textChunks.join('\n').trim();
+    } else {
+      uploadedFileText = await file.text();
+    }
+
+    if (!uploadedFileText) {
+      statusEl.textContent = '⚠️ Fayldan matn topilmadi, mavzu maydonidan foydalaning.';
+      return;
+    }
+    statusEl.textContent = `✅ "${file.name}" o‘qildi (${uploadedFileText.length} belgi). Savollar shu matn asosida tuziladi!`;
+    sfx.join();
+  } catch (err) {
+    statusEl.textContent = '❌ Faylni o‘qishda xatolik: ' + err.message;
+  }
+}
+
+async function generateQuestionsSmart({ topic, sourceText, counts, times }) {
+  const totalNeeded = counts.mcq + counts.tf + counts.open;
+  if (totalNeeded <= 0) {
+    throw new Error('Kamida 1 ta savol sonini kiriting!');
+  }
+
+  // Agar Gemini API kaliti kiritilgan bo‘lsa, AI orqali tuzamiz
+  if (appConfig.geminiKey) {
+    try {
+      const prompt = `
+Siz o‘zbek tilida viktorina savollari tuzuvchi yordamchisiz.
+Quyidagi ma’lumot/mavzu asosida aniq JSON formatda savollar tuzing:
+- Yopiq savollar (type: "mcq", 4 ta variantli options: [4 ta matn], answer: to'g'ri variant matni): ${counts.mcq} ta, vaqti: ${times.mcq}s
+- True/False savollar (type: "tf", options: ["To'g'ri", "Noto'g'ri"], answer: "To'g'ri" yoki "Noto'g'ri"): ${counts.tf} ta, vaqti: ${times.tf}s
+- Ochiq savollar (type: "open", answer: qisqa aniq javob, acceptedAnswers: [sinonim/qisqa javoblar]): ${counts.open} ta, vaqti: ${times.open}s
+
+Faqat sof JSON massiv qaytaring (markdown bloklarsiz). Har bir obyektda:
+{"type":"mcq|tf|open","question":"...","options":[...],"answer":"...","acceptedAnswers":[...],"timeLimit":15}
+
+Mavzu: ${topic || 'Umumiy bilim'}
+Manba matni:
+${(sourceText || '').slice(0, 12000)}
+      `.trim();
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(appConfig.geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        }
+      );
+      const data = await resp.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = rawText.replace(/```json|```/gi, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(item => ({
+          type: item.type || 'mcq',
+          question: item.question || 'Savol matni',
+          options: item.options || (item.type === 'tf' ? ["To'g'ri", "Noto'g'ri"] : []),
+          answer: item.answer || '',
+          acceptedAnswers: item.acceptedAnswers || [item.answer || ''],
+          timeLimit: item.timeLimit || (times[item.type] || 15)
+        }));
+      }
+    } catch (e) {
+      console.warn('Gemini fallback ishlatildi:', e);
+    }
+  }
+
+  // Mahalliy aqlli generator (API kalit bo‘lmasa ham ishlaydi)
+  const sentences = (sourceText || '')
+    .split(/[.!?\n]+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 25);
+
+  const questions = [];
+  const cleanTopic = topic || (uploadedFileName ? uploadedFileName.replace(/\.[^.]+$/, '') : 'Bilim Bellashuvi');
+
+  for (let i = 0; i < counts.mcq; i++) {
+    const s = sentences[i % Math.max(1, sentences.length)];
+    const words = s ? s.split(/\s+/).filter(w => w.length > 4) : [];
+    const keyWord = words[0] || `Kalit tushuncha #${i + 1}`;
+    const qText = s
+      ? `"${cleanTopic}" bo‘yicha quyidagi jumlani to‘ldiring: "${s.replace(keyWord, '_____')}"`
+      : `${cleanTopic} yuzasidan ${i + 1}-yopiq savol: Qaysi variant to‘g‘ri?`;
+
+    const distractors = [
+      `Muqobil variant A (${i + 1})`,
+      `Muqobil variant B (${i + 1})`,
+      `Muqobil variant C (${i + 1})`
+    ];
+    const options = [keyWord, ...distractors].sort(() => Math.random() - 0.5);
+    questions.push({
+      type: 'mcq',
+      question: qText,
+      options,
+      answer: keyWord,
+      timeLimit: times.mcq
+    });
+  }
+
+  for (let i = 0; i < counts.tf; i++) {
+    const s = sentences[(i + counts.mcq) % Math.max(1, sentences.length)];
+    const isTrue = i % 2 === 0;
+    const qText = s
+      ? (isTrue
+          ? `To‘g‘ri yoki Noto‘g‘ri: "${s}"`
+          : `To‘g‘ri yoki Noto‘g‘ri: "${s}" — bu fikr mutlaqo teskari ma’noga ega.`)
+      : `${cleanTopic} bo‘yicha ${i + 1}-True/False savol: Ushbu qoida barcha holatlarda amal qiladi.`;
+
+    questions.push({
+      type: 'tf',
+      question: qText,
+      options: ["To'g'ri", "Noto'g'ri"],
+      answer: isTrue ? "To'g'ri" : "Noto'g'ri",
+      timeLimit: times.tf
+    });
+  }
+
+  for (let i = 0; i < counts.open; i++) {
+    const s = sentences[(i + counts.mcq + counts.tf) % Math.max(1, sentences.length)];
+    const words = s ? s.split(/\s+/).filter(w => w.length > 4) : [];
+    const ans = words[words.length - 1] || 'javob';
+    const qText = s
+      ? `Ochiq savol (${cleanTopic}): "${s.replace(ans, '____')}" — bo‘sh o‘ringa mos so‘zni yozing:`
+      : `Ochiq savol (${cleanTopic} #${i + 1}): Qisqa javobni kiriting:`;
+
+    questions.push({
+      type: 'open',
+      question: qText,
+      options: [],
+      answer: ans,
+      acceptedAnswers: [ans, ans.toLowerCase()],
+      timeLimit: times.open
+    });
+  }
+
+  return questions;
+}
+
+/* ============================================================================
+   4. BOSH MENYU (BOSHQARUVCHI YOKI ISHTIROKCHI)
+   ============================================================================ */
+let hostPollTimer = null;
+let countdownInterval = null;
+let playerPollTimer = null;
+let playerTimerInterval = null;
+
+function clearAllIntervals() {
+  clearInterval(hostPollTimer);
+  clearInterval(countdownInterval);
+  clearInterval(playerPollTimer);
+  clearInterval(playerTimerInterval);
+}
+
+function goHome() {
+  clearAllIntervals();
+  const urlParams = new URLSearchParams(window.location.search);
+  const pinParam = urlParams.get('pin');
+  if (pinParam) {
+    renderPlayerJoin(pinParam);
+    return;
+  }
+
+  sfx.click();
+  document.getElementById('app').innerHTML = `
+    <div class="grid md:grid-cols-2 gap-6 items-stretch">
+      <!-- Boshqaruvchi (Host) kartasi -->
+      <div class="glass rounded-3xl p-7 flex flex-col justify-between border-neonpurple/30 hover:border-neonpurple/70 transition">
+        <div>
+          <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-neonpurple/20 text-purple-300 mb-4">
+            👑 BOSHQARUVCHI (HOST)
+          </span>
+          <h1 class="text-3xl font-black tracking-tight mb-3">O‘yin zalini boshqaring</h1>
+          <p class="text-slate-400 text-sm leading-relaxed mb-6">
+            Siz o‘yinchi sifatida qatnashmaysiz. <strong class="text-white">.docx</strong> yoki <strong class="text-white">.pptx</strong> fayl yuklang,
+            <strong class="text-white">Yopiq</strong>, <strong class="text-white">True/False</strong> va <strong class="text-white">Ochiq</strong> savollar sonini hamda
+            har biriga <strong class="text-white">alohida vaqt</strong> belgilang. QR-kod va PIN-kod orqali hamma qo‘shilsin!
+          </p>
+        </div>
+        <button onclick="renderHostSetup()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-neonpurple to-neoncyan text-slate-950 font-extrabold text-base hover:opacity-95 transition shadow-lg">
+          Test tuzish va Xona ochish →
+        </button>
+      </div>
+
+      <!-- Ishtirokchi (Player / Telefon) kartasi -->
+      <div class="glass rounded-3xl p-7 flex flex-col justify-between border-neonemerald/30 hover:border-neonemerald/70 transition">
+        <div>
+          <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-neonemerald/20 text-emerald-300 mb-4">
+            📱 ISHTIROKCHI (TELEFON / BRAUZER)
+          </span>
+          <h2 class="text-3xl font-black tracking-tight mb-3">O‘yinga qo‘shilish</h2>
+          <p class="text-slate-400 text-sm leading-relaxed mb-6">
+            QR-kodni skanerlagan bo‘lsangiz yoki boshqaruvchi bergan <strong class="text-white">6 xonali PIN-kod</strong>ni bilsangiz,
+            ismingizni yozib darhol bellashuvga kiring va <strong class="text-neongold">1–2–3-o‘rinlar</strong> uchun kurashing.
+          </p>
+        </div>
+        <button onclick="renderPlayerJoin('')" class="w-full py-4 rounded-2xl bg-neonemerald hover:bg-emerald-400 text-slate-950 font-extrabold text-base transition shadow-lg">
+          PIN-kod va Ism bilan kirish →
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+/* ============================================================================
+   5. BOSHQARUVCHI: 3 XIL TEST TURI, 3 XIL VAQT VA FAYLDAN GENERATSIYA
+   ============================================================================ */
+function renderHostSetup() {
+  clearAllIntervals();
+  sfx.click();
+  document.getElementById('app').innerHTML = `
+    <div class="max-w-4xl mx-auto space-y-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-black">Test va Vaqt Konstruktori</h2>
+          <p class="text-xs text-slate-400">3 xil test turi uchun alohida savol soni va alohida taymer vaqtini belgilang</p>
+        </div>
+        <button onclick="goHome()" class="text-xs text-slate-400 hover:text-white">← Orqaga</button>
+      </div>
+
+      <div class="glass rounded-3xl p-6 space-y-6">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Mavzu nomi</label>
+            <input id="topicInput" type="text" placeholder="Masalan: Konstitutsiya, Tarix yoki Sun'iy intellekt"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-white/10 focus:border-neonpurple outline-none text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Fayl yuklash (.docx, .pptx, .txt)</label>
+            <input id="fileInput" type="file" accept=".docx,.pptx,.txt" onchange="handleFileUpload(event)"
+              class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-neonpurple file:text-white file:font-semibold" />
+            <div id="fileExtractStatus" class="text-[11px] text-slate-400 mt-1.5">
+              ${uploadedFileName ? `Yuklangan: ${uploadedFileName}` : 'Fayl tanlanmagan (ixtiyoriy)'}
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 xil test turi: soni va alohida vaqti -->
+        <div class="grid md:grid-cols-3 gap-4">
+          <!-- 1. Yopiq test -->
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-neonpurple/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm text-purple-300">1. Yopiq test (4 variant)</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-200">MCQ</span>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Savollar soni</label>
+              <input id="countMcq" type="number" min="0" max="20" value="2"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Har bir savol vaqti (soniya)</label>
+              <input id="timeMcq" type="number" min="5" max="120" value="15"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold text-neoncyan" />
+            </div>
+          </div>
+
+          <!-- 2. True / False -->
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-neoncyan/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm text-cyan-300">2. True / False</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200">T / F</span>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Savollar soni</label>
+              <input id="countTf" type="number" min="0" max="20" value="2"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Har bir savol vaqti (soniya)</label>
+              <input id="timeTf" type="number" min="5" max="120" value="10"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold text-neoncyan" />
+            </div>
+          </div>
+
+          <!-- 3. Ochiq test -->
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-neonemerald/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm text-emerald-300">3. Ochiq test</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200">OPEN</span>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Savollar soni</label>
+              <input id="countOpen" type="number" min="0" max="20" value="2"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Har bir savol vaqti (soniya)</label>
+              <input id="timeOpen" type="number" min="5" max="120" value="25"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-sm font-bold text-neoncyan" />
+            </div>
+          </div>
+        </div>
+
+        <button id="createRoomBtn" onclick="createGameRoom()"
+          class="w-full py-4 rounded-2xl bg-gradient-to-r from-neonpurple via-neoncyan to-neonemerald text-slate-950 font-black text-base hover:opacity-95 transition shadow-lg">
+          ✨ Savollarni avtomatik tuzish va O‘yin zalini ochish
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+async function createGameRoom() {
+  const btn = document.getElementById('createRoomBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Savollar tayyorlanmoqda...';
+
+  try {
+    const topic = document.getElementById('topicInput').value.trim();
+    const counts = {
+      mcq: Math.max(0, parseInt(document.getElementById('countMcq').value || '0', 10)),
+      tf: Math.max(0, parseInt(document.getElementById('countTf').value || '0', 10)),
+      open: Math.max(0, parseInt(document.getElementById('countOpen').value || '0', 10))
+    };
+    const times = {
+      mcq: Math.max(5, parseInt(document.getElementById('timeMcq').value || '15', 10)),
+      tf: Math.max(5, parseInt(document.getElementById('timeTf').value || '10', 10)),
+      open: Math.max(5, parseInt(document.getElementById('timeOpen').value || '25', 10))
+    };
+
+    const questions = await generateQuestionsSmart({
+      topic,
+      sourceText: uploadedFileText,
+      counts,
+      times
+    });
+
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    const room = {
+      pin,
+      topic: topic || (uploadedFileName || 'ZukkoArena Viktorinasi'),
+      status: 'lobby', // lobby | playing | finished
+      currentIndex: 0,
+      questionStartedAt: null,
+      questions,
+      times,
+      players: {}
+    };
+
+    await RoomStore.saveRoom(pin, room);
+    sfx.join();
+    renderHostLobby(pin);
+  } catch (err) {
+    alert(err.message);
+    btn.disabled = false;
+    btn.textContent = '✨ Savollarni avtomatik tuzish va O‘yin zalini ochish';
+  }
+}
+
+/* ============================================================================
+   6. BOSHQARUVCHI KUTISH ZALI (QR-KOD + PIN-KOD + JONLI ISHTIROKCHILAR)
+   ============================================================================ */
+function renderHostLobby(pin) {
+  clearAllIntervals();
+  const baseUrl = `${window.location.origin}${window.location.pathname}?pin=${pin}`;
+
+  document.getElementById('app').innerHTML = `
+    <div class="grid lg:grid-cols-3 gap-6 items-start">
+      <!-- QR va PIN karta -->
+      <div class="glass rounded-3xl p-6 text-center space-y-4">
+        <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">Kirish kodi (PIN)</div>
+        <div class="text-4xl font-black tracking-[0.2em] text-neoncyan">${pin}</div>
+        <div class="bg-white p-4 rounded-2xl inline-block mx-auto float-slow">
+          <canvas id="qrCanvas"></canvas>
+        </div>
+        <p class="text-xs text-slate-400 break-all">
+          Havola: <span class="text-slate-200">${baseUrl}</span>
+        </p>
+        <div class="pt-2 space-y-2">
+          <button onclick="startHostGame('${pin}')" class="w-full py-3.5 rounded-2xl bg-neonemerald hover:bg-emerald-400 text-slate-950 font-black text-sm transition">
+            🚀 O‘yinni boshlash
+          </button>
+          <button onclick="addDemoPlayer('${pin}')" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">
+            + Test uchun bot o‘yinchi qo‘shish
+          </button>
+        </div>
+      </div>
+
+      <!-- Jonli ishtirokchilar va test rejasi -->
+      <div class="lg:col-span-2 space-y-6">
+        <div class="glass rounded-3xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-xl font-bold">Kutish zali — Ishtirokchilar (<span id="lobbyCount">0</span>)</h3>
+            <span class="text-xs px-3 py-1 rounded-full bg-neonpurple/20 text-purple-300 font-semibold">Jonli sinxron</span>
+          </div>
+          <div id="lobbyPlayersList" class="grid sm:grid-cols-2 md:grid-cols-3 gap-3 min-h-[120px]"></div>
+        </div>
+
+        <div class="glass rounded-3xl p-6">
+          <h4 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">Tayyorlangan savollar ketma-ketligi</h4>
+          <div id="hostQuestionPreview" class="space-y-2 max-h-64 overflow-y-auto pr-1 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  QRCode.toCanvas(document.getElementById('qrCanvas'), baseUrl, { width: 170, margin: 1 }, () => {});
+
+  const refreshLobby = async () => {
+    const room = await RoomStore.getRoom(pin);
+    if (!room) return;
+    const players = Object.values(room.players || {});
+    document.getElementById('lobbyCount').textContent = players.length;
+
+    const listEl = document.getElementById('lobbyPlayersList');
+    if (players.length === 0) {
+      listEl.innerHTML = `<div class="col-span-full text-center text-slate-500 text-sm py-8">Hozircha hech kim kirmadi. QR-kodni skanerlang yoki PIN-kodni ulashing.</div>`;
+    } else {
+      listEl.innerHTML = players.map(p => `
+        <div class="p-3 rounded-2xl bg-slate-900 border border-white/10 flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-neonpurple to-neoncyan flex items-center justify-center font-black text-slate-950">
+            ${escapeHtml(p.name.charAt(0).toUpperCase())}
+          </div>
+          <div class="font-bold text-sm truncate">${escapeHtml(p.name)}</div>
+        </div>
+      `).join('');
+    }
+
+    const prevEl = document.getElementById('hostQuestionPreview');
+    prevEl.innerHTML = room.questions.map((q, idx) => {
+      const badge = q.type === 'mcq' ? 'Yopiq' : q.type === 'tf' ? 'True/False' : 'Ochiq';
+      return `
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/5 flex items-center justify-between gap-2">
+          <div class="truncate"><span class="text-slate-500 mr-2">${idx + 1}.</span>${escapeHtml(q.question)}</div>
+          <span class="shrink-0 px-2 py-0.5 rounded bg-white/10 font-semibold">${badge} • ${q.timeLimit}s</span>
+        </div>
+      `;
+    }).join('');
+  };
+
+  refreshLobby();
+  hostPollTimer = setInterval(refreshLobby, 1200);
+}
+
+async function addDemoPlayer(pin) {
+  const names = ['Madina', 'Javohir', 'Aziza', 'Sardor', 'Kamola', 'Bekzod'];
+  const room = await RoomStore.getRoom(pin);
+  if (!room) return;
+  const existing = Object.values(room.players || {}).map(p => p.name);
+  const avail = names.filter(n => !existing.includes(n));
+  const name = avail[0] || `Ishtirokchi_${Object.keys(room.players || {}).length + 1}`;
+  const id = 'demo_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+  await RoomStore.joinPlayer(pin, {
+    id,
+    name,
+    score: 0,
+    correctCount: 0,
+    answeredCount: 0,
+    answers: {}
+  });
+  sfx.join();
+}
+
+async function startHostGame(pin) {
+  const room = await RoomStore.getRoom(pin);
+  if (!room) return;
+  room.status = 'playing';
+  room.currentIndex = 0;
+  room.questionStartedAt = Date.now();
+  await RoomStore.saveRoom(pin, room);
+  sfx.join();
+  renderHostQuestionStage(pin);
+}
+
+/* ============================================================================
+   7. BOSHQARUVCHI JONLI KUZATUV VA AVTOMATIK KEYINGI SAVOLGA O‘TISH
+   ============================================================================ */
+function renderHostQuestionStage(pin) {
+  clearAllIntervals();
+
+  document.getElementById('app').innerHTML = `
+    <div class="max-w-4xl mx-auto space-y-6">
+      <div class="glass rounded-3xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div class="flex items-center gap-2">
+            <span id="qCounterBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-neonpurple/20 text-purple-300"></span>
+            <span id="qTypeBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-neoncyan/20 text-cyan-300"></span>
+          </div>
+          <div class="text-3xl font-black text-neongold" id="hostTimerText">--s</div>
+        </div>
+
+        <h2 id="hostQuestionText" class="text-2xl font-extrabold leading-snug mb-6"></h2>
+
+        <div id="hostStatusBanner" class="p-4 rounded-2xl bg-slate-900 border border-white/10 text-sm text-slate-300 flex items-center justify-between">
+          <span id="readyCounterText">Ishtirokchilar javob bermoqda...</span>
+          <span id="correctAnswerReveal" class="font-bold text-neonemerald hidden"></span>
+        </div>
+      </div>
+
+      <div class="glass rounded-3xl p-6">
+        <h3 class="text-base font-bold mb-3">Ishtirokchilar holati (Tayyor ✓ / Kutilmoqda)</h3>
+        <div id="hostPlayersLiveGrid" class="grid sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+      </div>
+    </div>
+  `;
+
+  let advancing = false;
+
+  const tick = async () => {
+    if (advancing) return;
+    const room = await RoomStore.getRoom(pin);
+    if (!room) return;
+    if (room.status === 'finished') {
+      clearAllIntervals();
+      renderFinalPodium(pin, 'host');
+      return;
+    }
+
+    const q = room.questions[room.currentIndex];
+    if (!q) return;
+
+    const totalTime = q.timeLimit || 15;
+    const elapsed = Math.floor((Date.now() - (room.questionStartedAt || Date.now())) / 1000);
+    const timeLeft = Math.max(0, totalTime - elapsed);
+
+    document.getElementById('qCounterBadge').textContent = `Savol ${room.currentIndex + 1} / ${room.questions.length}`;
+    document.getElementById('qTypeBadge').textContent =
+      q.type === 'mcq' ? 'Yopiq test' : q.type === 'tf' ? 'True / False' : 'Ochiq test';
+    document.getElementById('hostTimerText').textContent = `${timeLeft}s`;
+    document.getElementById('hostQuestionText').textContent = q.question;
+
+    if (timeLeft <= 3 && timeLeft > 0) sfx.tick();
+
+    const players = Object.values(room.players || {});
+    const readyCount = players.filter(p => p.answers && p.answers[room.currentIndex] && p.answers[room.currentIndex].ready).length;
+
+    document.getElementById('readyCounterText').textContent =
+      `Tayyor ishtirokchilar: ${readyCount} / ${players.length}`;
+
+    document.getElementById('hostPlayersLiveGrid').innerHTML = players.map(p => {
+      const ans = p.answers && p.answers[room.currentIndex];
+      const isReady = !!(ans && ans.ready);
+      return `
+        <div class="p-3 rounded-2xl bg-slate-900 border ${isReady ? 'border-neonemerald/50' : 'border-white/10'} flex items-center justify-between">
+          <div>
+            <div class="font-bold text-sm">${escapeHtml(p.name)}</div>
+            <div class="text-xs text-slate-400">${p.score || 0} ball</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${isReady ? 'bg-neonemerald/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+            ${isReady ? 'Tayyor ✓' : 'Kutilmoqda...'}
+          </span>
+        </div>
+      `;
+    }).join('') || `<div class="text-xs text-slate-500">Ishtirokchilar yo‘q</div>`;
+
+    const allReady = players.length > 0 && readyCount === players.length;
+    if (allReady || timeLeft === 0) {
+      advancing = true;
+      const revealEl = document.getElementById('correctAnswerReveal');
+      revealEl.textContent = `To‘g‘ri javob: ${q.answer}`;
+      revealEl.classList.remove('hidden');
+      sfx.correct();
+
+      setTimeout(async () => {
+        const latest = await RoomStore.getRoom(pin);
+        if (!latest) return;
+        if (latest.currentIndex + 1 < latest.questions.length) {
+          latest.currentIndex += 1;
+          latest.questionStartedAt = Date.now();
+          await RoomStore.saveRoom(pin, latest);
+          advancing = false;
+        } else {
+          latest.status = 'finished';
+          await RoomStore.saveRoom(pin, latest);
+          clearAllIntervals();
+          sfx.win();
+          renderFinalPodium(pin, 'host');
+        }
+      }, 2500);
+    }
+  };
+
+  tick();
+  hostPollTimer = setInterval(tick, 700);
+}
+
+/* ============================================================================
+   8. ISHTIROKCHI (TELEFON / BRAUZER): KIRISH VA SAVOLLARGA JAVOB BERISH
+   ============================================================================ */
+function renderPlayerJoin(prefillPin = '') {
+  clearAllIntervals();
+  document.getElementById('app').innerHTML = `
+    <div class="max-w-md mx-auto glass rounded-3xl p-7 space-y-5">
+      <div class="text-center">
+        <div class="text-xs font-bold uppercase tracking-widest text-neonemerald mb-1">O‘yinga ulanish</div>
+        <h2 class="text-2xl font-black">PIN-kod va Ismingizni kiriting</h2>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">6 xonali PIN-kod</label>
+          <input id="joinPinInput" type="text" maxlength="6" value="${escapeHtml(prefillPin)}" placeholder="123456"
+            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-white/10 focus:border-neoncyan outline-none text-center text-2xl font-black tracking-[0.25em]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">Ismingiz (yoki taxallusingiz)</label>
+          <input id="joinNameInput" type="text" maxlength="24" placeholder="Masalan: Anvar"
+            class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-white/10 focus:border-neonpurple outline-none text-sm font-semibold" />
+        </div>
+      </div>
+
+      <button onclick="submitPlayerJoin()" class="w-full py-3.5 rounded-2xl bg-neonemerald hover:bg-emerald-400 text-slate-950 font-black text-base transition">
+        Xonaga kirish →
+      </button>
+    </div>
+  `;
+}
+
+async function submitPlayerJoin() {
+  const pin = document.getElementById('joinPinInput').value.trim();
+  const name = document.getElementById('joinNameInput').value.trim();
+  if (!pin || !name) {
+    alert('Iltimos, PIN-kod va ismingizni kiriting!');
+    return;
+  }
+
+  const playerId = 'p_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+  const res = await RoomStore.joinPlayer(pin, {
+    id: playerId,
+    name,
+    score: 0,
+    correctCount: 0,
+    answeredCount: 0,
+    answers: {}
+  });
+
+  if (!res.ok) {
+    alert(res.error);
+    return;
+  }
+
+  sfx.join();
+  renderPlayerWaitingOrQuestion(pin, playerId);
+}
+
+function renderPlayerWaitingOrQuestion(pin, playerId) {
+  clearAllIntervals();
+  let lastRenderedKey = '';
+
+  const loop = async () => {
+    const room = await RoomStore.getRoom(pin);
+    if (!room) return;
+
+    if (room.status === 'finished') {
+      clearAllIntervals();
+      renderFinalPodium(pin, playerId);
+      return;
+    }
+
+    if (room.status === 'lobby') {
+      const key = 'lobby_' + Object.keys(room.players || {}).length;
+      if (key !== lastRenderedKey) {
+        lastRenderedKey = key;
+        document.getElementById('app').innerHTML = `
+          <div class="max-w-md mx-auto glass rounded-3xl p-8 text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-neonpurple/20 text-purple-300 flex items-center justify-center mx-auto text-2xl float-slow">⏳</div>
+            <h3 class="text-xl font-black">Boshqaruvchi o‘yinni boshlashini kuting</h3>
+            <p class="text-xs text-slate-400">Mavzu: <strong class="text-white">${escapeHtml(room.topic)}</strong></p>
+            <div class="text-xs text-neoncyan font-semibold">Xonadagi ishtirokchilar: ${Object.keys(room.players || {}).length} ta</div>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    // Playing holati
+    const q = room.questions[room.currentIndex];
+    if (!q) return;
+    const totalTime = q.timeLimit || 15;
+    const elapsed = Math.floor((Date.now() - (room.questionStartedAt || Date.now())) / 1000);
+    const timeLeft = Math.max(0, totalTime - elapsed);
+
+    const me = room.players && room.players[playerId];
+    const myAnswer = me && me.answers && me.answers[room.currentIndex];
+
+    const renderKey = `q_${room.currentIndex}_${myAnswer ? 'done' : 'open'}`;
+    if (renderKey !== lastRenderedKey) {
+      lastRenderedKey = renderKey;
+      if (myAnswer) {
+        document.getElementById('app').innerHTML = `
+          <div class="max-w-md mx-auto glass rounded-3xl p-8 text-center space-y-4">
+            <div class="text-4xl">${myAnswer.isCorrect ? '🎉' : '💡'}</div>
+            <h3 class="text-xl font-black ${myAnswer.isCorrect ? 'text-neonemerald' : 'text-neonrose'}">
+              ${myAnswer.isCorrect ? `To‘g‘ri! +${myAnswer.earned} ball` : 'Javob qabul qilindi'}
+            </h3>
+            <p class="text-xs text-slate-400">Tayyor ✓ — boshqa ishtirokchilar yoki vaqt tugashini kuting...</p>
+            <div class="text-sm font-bold text-neongold">Jami ballingiz: ${me.score || 0}</div>
+          </div>
+        `;
+      } else {
+        let optionsHtml = '';
+        if (q.type === 'mcq' || q.type === 'tf') {
+          const colors = [
+            'bg-neonpurple/20 border-neonpurple/50 hover:bg-neonpurple/35',
+            'bg-neoncyan/20 border-neoncyan/50 hover:bg-neoncyan/35',
+            'bg-neonemerald/20 border-neonemerald/50 hover:bg-neonemerald/35',
+            'bg-neonrose/20 border-neonrose/50 hover:bg-neonrose/35'
+          ];
+          optionsHtml = `<div class="grid gap-3">` + (q.options || []).map((opt, idx) => `
+            <button onclick="sendPlayerAnswer('${pin}', '${playerId}', ${room.currentIndex}, ${JSON.stringify(opt).replace(/"/g, '&quot;')}, ${timeLeft}, ${totalTime})"
+              class="w-full p-4 rounded-2xl border text-left font-bold text-sm transition ${colors[idx % colors.length]}">
+              ${escapeHtml(opt)}
+            </button>
+          `).join('') + `</div>`;
+        } else {
+          optionsHtml = `
+            <div class="space-y-3">
+              <input id="openAnswerInput" type="text" placeholder="Javobingizni yozing..."
+                class="w-full px-4 py-3.5 rounded-2xl bg-slate-900 border border-white/15 focus:border-neonemerald outline-none text-sm font-semibold" />
+              <button onclick="submitOpenAnswer('${pin}', '${playerId}', ${room.currentIndex}, ${timeLeft}, ${totalTime})"
+                class="w-full py-3.5 rounded-2xl bg-neonemerald hover:bg-emerald-400 text-slate-950 font-black text-sm transition">
+                Javobni yuborish (Tayyor ✓)
+              </button>
+            </div>
+          `;
+        }
+
+        document.getElementById('app').innerHTML = `
+          <div class="max-w-lg mx-auto glass rounded-3xl p-6 space-y-5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="px-3 py-1 rounded-full bg-white/10 font-bold">Savol ${room.currentIndex + 1} / ${room.questions.length}</span>
+              <span id="playerTimerBadge" class="text-xl font-black text-neongold">${timeLeft}s</span>
+            </div>
+            <h2 class="text-lg font-extrabold leading-snug">${escapeHtml(q.question)}</h2>
+            ${optionsHtml}
+          </div>
+        `;
+      }
+    }
+
+    const badgeEl = document.getElementById('playerTimerBadge');
+    if (badgeEl) badgeEl.textContent = `${timeLeft}s`;
+  };
+
+  loop();
+  playerPollTimer = setInterval(loop, 600);
+}
+
+async function sendPlayerAnswer(pin, playerId, qIndex, value, timeLeft, totalTime) {
+  const updatedRoom = await RoomStore.submitAnswer(pin, playerId, qIndex, value, timeLeft, totalTime);
+  const ans = updatedRoom?.players?.[playerId]?.answers?.[qIndex];
+  if (ans && ans.isCorrect) sfx.correct();
+  else sfx.wrong();
+}
+
+async function submitOpenAnswer(pin, playerId, qIndex, timeLeft, totalTime) {
+  const input = document.getElementById('openAnswerInput');
+  const val = input ? input.value.trim() : '';
+  if (!val) {
+    alert('Iltimos, javob yozing!');
+    return;
+  }
+  await sendPlayerAnswer(pin, playerId, qIndex, val, timeLeft, totalTime);
+}
+
+/* ============================================================================
+   9. YAKUNIY NATIJA: 1–2–3-O‘RINLAR SHOHSUPASI VA TO‘LIQ STATISTIKA
+   ============================================================================ */
+async function renderFinalPodium(pin, viewerRole = 'host') {
+  clearAllIntervals();
+  const room = await RoomStore.getRoom(pin);
+  const players = Object.values(room?.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+  const totalQ = room?.questions?.length || 1;
+
+  const p1 = players[0];
+  const p2 = players[1];
+  const p3 = players[2];
+  const rest = players.slice(3);
+
+  const podiumCard = (p, rank, medal, borderClass, heightClass) => {
+    if (!p) {
+      return `<div class="glass rounded-3xl p-5 text-center opacity-40 ${heightClass} flex flex-col justify-center">
+        <div class="text-2xl mb-1">${medal}</div>
+        <div class="text-sm font-bold">${rank}-o‘rin bo‘sh</div>
+      </div>`;
+    }
+    const acc = Math.round(((p.correctCount || 0) / totalQ) * 100);
+    return `
+      <div class="glass rounded-3xl p-5 text-center border-2 ${borderClass} ${heightClass} flex flex-col justify-between">
+        <div>
+          <div class="text-3xl mb-1">${medal}</div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">${rank}-o‘rin</div>
+          <div class="text-xl font-black mt-1 truncate">${escapeHtml(p.name)}</div>
+        </div>
+        <div class="pt-3 border-t border-white/10">
+          <div class="text-2xl font-black text-neongold">${p.score || 0} <span class="text-xs font-normal text-slate-400">ball</span></div>
+          <div class="text-xs text-neonemerald font-semibold mt-0.5">Aniqlik: ${acc}% (${p.correctCount || 0}/${totalQ})</div>
+        </div>
+      </div>
+    `;
+  };
+
+  document.getElementById('app').innerHTML = `
+    <div class="max-w-4xl mx-auto space-y-8">
+      <div class="text-center space-y-2">
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-neongold/20 text-amber-300">🏆 YAKUNIY NATIJALAR</span>
+        <h2 class="text-3xl font-black">${escapeHtml(room?.topic || 'O‘yin yakunlandi')}</h2>
+      </div>
+
+      <!-- 1-2-3-o'rinlar alohida shohsupada -->
+      <div class="grid md:grid-cols-3 gap-4 items-end">
+        <div class="order-2 md:order-1">
+          ${podiumCard(p2, 2, '🥈', 'border-slate-300/60', 'min-h-[210px]')}
+        </div>
+        <div class="order-1 md:order-2">
+          ${podiumCard(p1, 1, '🥇', 'border-neongold', 'min-h-[255px] shadow-xl shadow-amber-500/10')}
+        </div>
+        <div class="order-3">
+          ${podiumCard(p3, 3, '🥉', 'border-amber-700/70', 'min-h-[195px]')}
+        </div>
+      </div>
+
+      <!-- 4, 5, 6 va keyingi barcha ishtirokchilar statistikasi -->
+      <div class="glass rounded-3xl p-6 space-y-3">
+        <h3 class="text-base font-bold text-slate-200 mb-3">Barcha ishtirokchilar reytingi va statistikasi</h3>
+        ${players.length === 0 ? `<div class="text-xs text-slate-500">Ishtirokchilar mavjud emas.</div>` : ''}
+        ${players.map((p, idx) => {
+          const rank = idx + 1;
+          const acc = Math.round(((p.correctCount || 0) / totalQ) * 100);
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center font-black text-sm shrink-0">
+                  ${rank}
+                </span>
+                <div class="truncate">
+                  <div class="font-bold text-sm truncate">${escapeHtml(p.name)}</div>
+                  <div class="text-xs text-slate-400">To‘g‘ri javoblar: ${p.correctCount || 0} / ${totalQ} (${acc}%)</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-black text-base text-neoncyan">${p.score || 0} ball</div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="text-center">
+        <button onclick="goHome()" class="px-6 py-3 rounded-2xl bg-neonpurple hover:bg-purple-500 font-bold text-sm transition">
+          Yangi o‘yin boshlash
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+updateSyncBadge();
+goHome();
+</script>
+</body>
+</html>
